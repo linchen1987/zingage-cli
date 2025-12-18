@@ -2,6 +2,8 @@
 
 This project implements `zingage-cli`, a robust, extensible CLI for interacting with various EMR systems (starting with WellSky). It demonstrates the Adapter pattern to unify disparate EMR APIs under a single clean interface for AI agents.
 
+Short Video: https://drive.google.com/file/d/1jvAQarphMS53aZZfDDYGzRDu9VebGTnp/view?usp=sharing
+
 ## 🚀 Getting Started
 
 ### Prerequisites
