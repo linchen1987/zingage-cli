@@ -27,7 +27,7 @@ npx tsx index.ts login --emr wellsky
 #### 2. View Shift Details
 Fetch shift details.
 ```bash
-npx tsx index.ts get-bubble <shiftId> [start] [end] -e wellsky
+npx tsx index.ts get-bubble <bubbleId> [start] [end] -e wellsky
 ```
 **Example:**
 ```bash
@@ -35,13 +35,13 @@ npx tsx index.ts get-bubble 266477302
 ```
 
 #### 3. Post a Visit Note
-Add a structured note to a shift.
+Add a structured note to a shift. (Always uses current date).
 ```bash
-npx tsx index.ts post-note <shiftId> <date> "Content" -e wellsky
+npx tsx index.ts post-note <bubbleId> "Content" -e wellsky
 ```
 **Example:**
 ```bash
-npx tsx index.ts post-note 266477302 "12/18/2025" "Gen CLI Test"
+npx tsx index.ts post-note 266477302 "Gen CLI Test"
 ```
 
 #### 4. Delete a Note

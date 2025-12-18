@@ -101,15 +101,15 @@ program
 program
     .command('get-bubble')
     .description('Get shift details')
-    .argument('<shiftId>', 'Shift ID')
+    .argument('<bubbleId>', 'Bubble ID')
     .argument('[start]', 'Start Date', (val) => val, undefined)
     .argument('[end]', 'End Date', (val) => val, undefined)
-    .action(async (shiftId, start, end) => {
+    .action(async (bubbleId, start, end) => {
         try {
             const opts = program.opts();
             const client = getClient(opts.emr);
 
-            const data = await client.getShiftDetails(shiftId, start || end ? { start, end } : undefined);
+            const data = await client.getShiftDetails(bubbleId, start || end ? { start, end } : undefined);
             console.log(JSON.stringify(data, null, 2));
         } catch (error) {
             console.error('Failed to get shift details:', error);
@@ -120,11 +120,10 @@ program
 program
     .command('post-note')
     .description('Post a note to a shift')
-    .argument('<shiftId>', 'Shift ID')
-    .argument('<date>', 'Date (MM/DD/YYYY)')
+    .argument('<bubbleId>', 'Bubble ID')
     .argument('<note>', 'Note content')
     .option('-t, --tags <tags>', 'Tags', '46')
-    .action(async (shiftId, date, note, options) => {
+    .action(async (bubbleId, note, options) => {
         try {
             const opts = program.opts();
             const emrType = opts.emr;
@@ -132,9 +131,16 @@ program
 
             const tagList = options.tags ? options.tags.split(',') : ['46'];
 
+            // Always use today's date
+            const now = new Date();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+            const yyyy = now.getFullYear();
+            const targetDate = `${mm}/${dd}/${yyyy}`;
+
             await client.postVisitNote({
-                shiftId,
-                date,
+                shiftId: bubbleId,
+                date: targetDate, // Enforced to today
                 noteContent: note,
                 tags: tagList
             });
@@ -144,7 +150,7 @@ program
                 saveCookies(emrType, (client as any).getCookieString());
             }
 
-            console.log('Note posted successfully.');
+            console.log(`Note posted successfully to bubble ${bubbleId} on ${targetDate}.`);
         } catch (error) {
             console.error('Failed to post note:', error);
             process.exit(1);
