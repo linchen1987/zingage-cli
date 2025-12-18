@@ -124,9 +124,28 @@ export class WellSkyClient implements EMRHandler {
 
     // EMRHandler Implementation: postVisitNote
     async postVisitNote(note: VisitNote): Promise<void> {
+        // Validation (Fail Fast)
+        if (!note.noteContent || note.noteContent.trim() === '') {
+            throw new Error('Note content cannot be empty');
+        }
+
+        if (note.noteContent.length > 5000) {
+            throw new Error('Note content exceeds maximum length of 5000 characters');
+        }
+
+        const dateRegex = /^(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])\/\d{4}$/;
+        if (!dateRegex.test(note.date)) {
+            throw new Error(`Invalid date format: ${note.date}. Expected MM/DD/YYYY.`);
+        }
+
         // Map VisitNote to WellSky's expected params
         const tags = note.tags?.join(',') || '46';
         await this.postNote(note.shiftId, note.date, note.noteContent, tags);
+    }
+
+    // EMRHandler Implementation: deleteVisitNote
+    async deleteVisitNote(noteId: string): Promise<void> {
+        await this.deleteNote(noteId);
     }
 
     // --- Original Methods (Internal or Specific usage) ---

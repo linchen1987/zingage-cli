@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import nock from 'nock';
-import { WellSkyClient } from '../services/wellsky.js';
+import { WellSkyClient } from '../emrs/wellsky.js';
 import { VisitNote } from '../types.js';
 
 describe('WellSkyClient', () => {
@@ -68,5 +68,41 @@ describe('WellSkyClient', () => {
         });
 
         expect(scope.isDone()).toBe(true);
+    });
+
+    it('should throw error for invalid date format', async () => {
+        const invalidNote: VisitNote = {
+            shiftId: '123',
+            date: '2025-01-01', // Invalid format
+            noteContent: 'content'
+        };
+
+        await expect(client.postVisitNote(invalidNote))
+            .rejects
+            .toThrow(/Invalid date format/);
+    });
+
+    it('should throw error for empty note content', async () => {
+        const invalidNote: VisitNote = {
+            shiftId: '123',
+            date: '01/01/2025',
+            noteContent: '   ' // Empty content
+        };
+
+        await expect(client.postVisitNote(invalidNote))
+            .rejects
+            .toThrow(/Note content cannot be empty/);
+    });
+
+    it('should throw error for too long note content', async () => {
+        const longNote: VisitNote = {
+            shiftId: '123',
+            date: '01/01/2025',
+            noteContent: 'a'.repeat(5001)
+        };
+
+        await expect(client.postVisitNote(longNote))
+            .rejects
+            .toThrow(/Note content exceeds maximum length/);
     });
 });

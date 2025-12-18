@@ -26,4 +26,10 @@ export interface EMRHandler {
      * @param note Canonical visit note object
      */
     postVisitNote(note: VisitNote): Promise<void>;
+
+    /**
+     * Delete a visit note.
+     * @param noteId The ID of the note to delete
+     */
+    deleteVisitNote(noteId: string): Promise<void>;
 }

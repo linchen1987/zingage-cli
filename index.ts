@@ -4,45 +4,58 @@ import inquirer from 'inquirer';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { WellSkyClient } from './services/wellsky.js';
+import { EMRHandler } from './types.js';
+import { createEMRHandler } from './emrs/factory.js';
 
 const program = new Command();
-const CONFIG_DIR = path.join(os.homedir(), '.wellsky-cli');
-const COOKIE_FILE = path.join(CONFIG_DIR, 'cookies');
+const BASE_CONFIG_DIR = path.join(os.homedir(), '.zingage-cli');
 
-function ensureConfigDir() {
-    if (!fs.existsSync(CONFIG_DIR)) {
-        fs.mkdirSync(CONFIG_DIR, { recursive: true });
+function ensureConfigDir(emrType: string): string {
+    const dir = path.join(BASE_CONFIG_DIR, emrType);
+    if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
     }
+    return dir;
 }
 
-function loadCookies(): string | undefined {
-    if (fs.existsSync(COOKIE_FILE)) {
-        return fs.readFileSync(COOKIE_FILE, 'utf-8');
+function getCookiePath(emrType: string): string {
+    return path.join(ensureConfigDir(emrType), 'cookies');
+}
+
+function loadCookies(emrType: string): string | undefined {
+    const cookieFile = getCookiePath(emrType);
+    if (fs.existsSync(cookieFile)) {
+        return fs.readFileSync(cookieFile, 'utf-8');
     }
     return undefined;
 }
 
-function saveCookies(cookies: string) {
-    ensureConfigDir();
-    fs.writeFileSync(COOKIE_FILE, cookies);
+function saveCookies(emrType: string, cookies: string) {
+    const cookieFile = getCookiePath(emrType);
+    fs.writeFileSync(cookieFile, cookies);
 }
 
-// We treat WellSkyClient as our EMRHandler implementation
-async function getClient(): Promise<WellSkyClient> {
-    const cookies = loadCookies();
-    return new WellSkyClient(cookies);
+// Helper to get client based on global options
+function getClient(emrType: string): EMRHandler {
+    const cookies = loadCookies(emrType);
+    return createEMRHandler(emrType, cookies);
 }
 
 program
-    .name('wellsky-cli')
-    .description('CLI for WellSky Note Operations')
-    .version('1.0.0');
+    .name('zingage-cli')
+    .description('CLI for Generalized EMR Operations')
+    .version('1.0.0')
+    .option('-e, --emr <type>', 'EMR type', 'wellsky');
 
 program
     .command('login')
-    .description('Login to WellSky and save session cookies')
+    .description('Login to EMR and save session cookies')
     .action(async () => {
+        const opts = program.opts();
+        const emrType = opts.emr;
+
+        console.log(`Logging into ${emrType}...`);
+
         const answers = await inquirer.prompt([
             {
                 type: 'input',
@@ -59,15 +72,26 @@ program
             }
         ]);
 
-        const client = new WellSkyClient();
         try {
-            // EMRHandler login takes a record
+            // Create client without cookies initially
+            const client = createEMRHandler(emrType);
             await client.login({
                 username: answers.username,
                 password: answers.password
             });
-            saveCookies(client.getCookieString());
-            console.log('Login successful. Session saved.');
+
+            // We need to cast or know how to extract cookies from the generic handler if it's not in the interface.
+            // However, our factory assumes the specific client might have updated its state.
+            // Ideally EMRHandler should have a way to export state, OR the client saves internally.
+            // For now, we know WellSkyClient has getCookieString, but EMRHandler doesn't enforce it.
+            // Let's assume for this exercise we cast or add it to interface later if needed.
+            // But to keep it clean, let's type check or just use 'any' for the specific method for now.
+
+            if ('getCookieString' in client && typeof (client as any).getCookieString === 'function') {
+                saveCookies(emrType, (client as any).getCookieString());
+            }
+
+            console.log(`Login successful. Session saved to ~/.zingage-cli/${emrType}/cookies.`);
         } catch (error) {
             console.error('Login failed:', error);
             process.exit(1);
@@ -76,18 +100,19 @@ program
 
 program
     .command('get-bubble')
-    .description('Get shift details (Bubble)')
+    .description('Get shift details')
     .argument('<shiftId>', 'Shift ID')
-    .argument('[start]', 'Start Date', (val) => val, undefined) // Optional
-    .argument('[end]', 'End Date', (val) => val, undefined)     // Optional
+    .argument('[start]', 'Start Date', (val) => val, undefined)
+    .argument('[end]', 'End Date', (val) => val, undefined)
     .action(async (shiftId, start, end) => {
         try {
-            const client = await getClient();
-            // getShiftDetails handles default range if not provided
+            const opts = program.opts();
+            const client = getClient(opts.emr);
+
             const data = await client.getShiftDetails(shiftId, start || end ? { start, end } : undefined);
             console.log(JSON.stringify(data, null, 2));
         } catch (error) {
-            console.error('Failed to get bubble:', error);
+            console.error('Failed to get shift details:', error);
             process.exit(1);
         }
     });
@@ -101,19 +126,23 @@ program
     .option('-t, --tags <tags>', 'Tags', '46')
     .action(async (shiftId, date, note, options) => {
         try {
-            const client = await getClient();
+            const opts = program.opts();
+            const emrType = opts.emr;
+            const client = getClient(emrType);
 
-            // Allow multiple tags comma-separated in CLI
             const tagList = options.tags ? options.tags.split(',') : ['46'];
 
             await client.postVisitNote({
                 shiftId,
-                date, // EMRHandler/WellSky expects format like "MM/DD/YYYY" currently
+                date,
                 noteContent: note,
                 tags: tagList
             });
 
-            saveCookies(client.getCookieString());
+            // Persist cookies if they updated
+            if ('getCookieString' in client) {
+                saveCookies(emrType, (client as any).getCookieString());
+            }
 
             console.log('Note posted successfully.');
         } catch (error) {
@@ -128,13 +157,16 @@ program
     .argument('<noteId>', 'Note ID')
     .action(async (noteId) => {
         try {
-            const client = await getClient();
-            // deleteNote is not in generic EMRHandler yet, but WellSkyClient has it.
-            // In a real generic CLI we might need 'deleteVisitNote' in interface too.
-            // For now, we cast or use specific method since we know it's WellSkyClient.
-            await client.deleteNote(noteId);
+            const opts = program.opts();
+            const emrType = opts.emr;
+            const client = getClient(emrType);
 
-            saveCookies(client.getCookieString());
+            // Now part of EMRHandler interface
+            await client.deleteVisitNote(noteId);
+
+            if ('getCookieString' in client) {
+                saveCookies(emrType, (client as any).getCookieString());
+            }
             console.log('Note deleted successfully.');
         } catch (error) {
             console.error('Failed to delete note:', error);
